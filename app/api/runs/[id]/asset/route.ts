@@ -7,11 +7,16 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
   const rel = req.nextUrl.searchParams.get("path") ?? "";
-  if (!rel || rel.includes("..")) return NextResponse.json({ error: "bad path" }, { status: 400 });
+  if (!rel || rel.includes("..") || path.isAbsolute(rel)) {
+    return NextResponse.json({ error: "bad path" }, { status: 400 });
+  }
   const base = runDir(id);
-  const abs = path.join(base, rel);
-  if (!abs.startsWith(base)) return NextResponse.json({ error: "outside run" }, { status: 400 });
+  const abs = path.resolve(base, rel);
+  if (abs !== base && !abs.startsWith(base + path.sep)) {
+    return NextResponse.json({ error: "outside run" }, { status: 400 });
+  }
   try {
     const buf = await fs.readFile(abs);
     const ext = path.extname(abs).toLowerCase();

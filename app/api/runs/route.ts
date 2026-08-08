@@ -19,12 +19,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "expected { yours?: {label,url}, competitors: [{label,url}] }" }, { status: 400 });
   }
   const targets: Target[] = [];
+  const invalid: string[] = [];
+  const parseTarget = (label: string | undefined, rawUrl: string, kind: Target["kind"]) => {
+    const url = normalizeUrl(String(rawUrl));
+    try {
+      const parsed = new URL(url);
+      targets.push({ label: label || parsed.hostname, url, kind });
+    } catch {
+      invalid.push(rawUrl);
+    }
+  };
   if (body.yours?.url) {
-    targets.push({ label: body.yours.label || "your app", url: normalizeUrl(body.yours.url), kind: "you" });
+    parseTarget(body.yours.label || "your app", body.yours.url, "you");
   }
   for (const c of body.competitors) {
     if (!c?.url) continue;
-    targets.push({ label: c.label || new URL(normalizeUrl(c.url)).hostname, url: normalizeUrl(c.url), kind: "competitor" });
+    parseTarget(c.label, c.url, "competitor");
+  }
+  if (invalid.length > 0) {
+    return NextResponse.json({ error: `invalid URL(s): ${invalid.join(", ")}` }, { status: 400 });
   }
   if (targets.filter((t) => t.kind === "competitor").length === 0) {
     return NextResponse.json({ error: "need at least one competitor URL" }, { status: 400 });
